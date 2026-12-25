@@ -64,3 +64,16 @@ jobs:
             echo "产物: $f"
             lipo -info "$f" || true
           done
+
+  ort:
+    name: 验证 ONNX Runtime 推理链路
+    runs-on: macos-latest
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 跑 ONNX Runtime 全链路验证
+        run: |
+          chmod +x ios/tools/verify_ort.sh
+          bash ios/tools/verify_ort.sh
