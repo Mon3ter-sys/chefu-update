@@ -15,7 +15,8 @@ jobs:
         run: |
           sw_vers
           df -h /
-          system_profiler SPSoftwareDataType | head -20
+          echo "空闲空间(GB):"
+          df -g / | tail -1
 
       - uses: actions/checkout@v4
 
@@ -23,48 +24,40 @@ jobs:
         run: |
           mkdir -p ~/recovery && cd ~/recovery
           curl -sSL -o macrecovery.py https://raw.githubusercontent.com/acidanthera/OpenCorePkg/master/Utilities/macrecovery/macrecovery.py
-          head -5 macrecovery.py
+          wc -l macrecovery.py
 
-      - name: 下载恢复镜像
+      - name: 下载 Sonoma 恢复镜像
         run: |
           cd ~/recovery
-          python3 macrecovery.py -b Mac-7BA5B2D9E42DDD94 -m 00000000000000000 download || true
-          ls -la ~/recovery/com.apple.recovery.boot/ || true
+          rm -rf com.apple.recovery.boot
+          python3 macrecovery.py -b Mac-551B86E5744E2388 -m 00000000000000000 download || true
+          ls -lh com.apple.recovery.boot/ || true
 
-      - name: 检查镜像内是否含 OS.dmg
+      - name: 确认版本并检查 OS.dmg
         run: |
           cd ~/recovery
           IMG=com.apple.recovery.boot/BaseSystem.dmg
           if [ ! -f "$IMG" ]; then echo "镜像没下下来"; exit 1; fi
-          echo "镜像大小:"; ls -lh "$IMG"
-          echo "=== 挂载检查 ==="
+          ls -lh "$IMG"
           hdiutil attach -nobrowse -readonly "$IMG" || true
           sleep 3
-          for V in /Volumes/*; do
-            echo "--- 卷: $V ---"
-            ls -la "$V/usr/standalone/" 2>/dev/null || true
-          done
-
-      - name: 导出结果清单
-        if: always()
-        run: |
-          cd ~/recovery
           mkdir -p ~/out
           {
-            echo "=== recovery boot 目录 ==="
-            ls -lh com.apple.recovery.boot/ 2>/dev/null || true
-            echo ""
-            echo "=== 各卷 usr/standalone 内容 ==="
+            echo "=== 卷列表 ==="
+            ls /Volumes/
             for V in /Volumes/*; do
               if [ -d "$V/usr/standalone" ]; then
-                echo "卷: $V"
-                ls -la "$V/usr/standalone/" || true
-                echo "--- 递归找 OS.dmg ---"
-                find "$V/usr/standalone" -maxdepth 2 -name 'OS.dmg*' -exec ls -lh {} \; 2>/dev/null || true
+                echo ""
+                echo "=== 卷: $V ==="
+                echo "--- 系统版本 ---"
+                cat "$V/System/Library/CoreServices/SystemVersion.plist" 2>/dev/null | grep -A1 -E 'ProductVersion|ProductBuildVersion' || true
+                echo "--- usr/standalone 内容 ---"
+                ls -lah "$V/usr/standalone/" || true
+                echo "--- 找 OS.dmg ---"
+                find "$V/usr/standalone" -maxdepth 2 -name 'OS.dmg*' -exec ls -lh {} \; 2>/dev/null || echo "未找到 OS.dmg"
               fi
             done
-          } > ~/out/inspect.txt
-          cat ~/out/inspect.txt
+          } | tee ~/out/inspect.txt
 
       - name: 上传检查结果
         if: always()
@@ -78,7 +71,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: basesystem-dmg
+          name: sonoma-basesystem
           path: ~/recovery/com.apple.recovery.boot/
           retention-days: 7
           compression-level: 0
