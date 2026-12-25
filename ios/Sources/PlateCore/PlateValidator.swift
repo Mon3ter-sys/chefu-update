@@ -32,7 +32,9 @@ public struct PlateValidator {
             guard let base = buf.baseAddress else {
                 return plate_check_detail(nil, 0)
             }
-            return plate_check_detail(base.assumingMemoryBound(to: CChar.self), buf.count)
+            return base.withMemoryRebound(to: CChar.self, capacity: buf.count) { ptr in
+                plate_check_detail(ptr, buf.count)
+            }
         }
         return PlateCheckResult(rawValue: code) ?? .badEncoding
     }
@@ -51,14 +53,17 @@ public struct PlateValidator {
     public func normalize(_ plate: String) -> String {
         let bytes = Array(plate.utf8)
         var out = [CChar](repeating: 0, count: bytes.count + 1)
-        let written = bytes.withUnsafeBufferPointer { src in
-            out.withUnsafeMutableBufferPointer { dst in
-                plate_normalize(
-                    src.baseAddress?.assumingMemoryBound(to: CChar.self),
-                    src.count,
-                    dst.baseAddress,
-                    dst.count
-                )
+        let written = bytes.withUnsafeBufferPointer { src -> Int32 in
+            out.withUnsafeMutableBufferPointer { dst -> Int32 in
+                guard let srcBase = src.baseAddress, let dstBase = dst.baseAddress else { return 0 }
+                return srcBase.withMemoryRebound(to: CChar.self, capacity: src.count) { srcPtr in
+                    plate_normalize(
+                        srcPtr,
+                        src.count,
+                        dstBase,
+                        dst.count
+                    )
+                }
             }
         }
         guard written > 0 else { return plate }
