@@ -1,0 +1,6 @@
+*.log
+*.err
+.build/
+.build-ios/
+DerivedData/
+*.zip
