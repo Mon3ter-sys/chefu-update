@@ -1,0 +1,58 @@
+name: iOS 编译验证
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: 在 macOS 上编译 Swift + C
+    runs-on: macos-14
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 打印环境信息
+        run: |
+          echo "===== 系统 ====="
+          sw_vers
+          uname -m
+          echo "===== Xcode ====="
+          xcodebuild -version
+          xcode-select -p
+          echo "===== Swift ====="
+          swift --version
+          echo "===== 可用 SDK ====="
+          xcodebuild -showsdks | grep -i -E 'ios|macos' || true
+
+      - name: 编译 Swift + C 混合工程
+        working-directory: ios
+        run: swift build -v
+
+      - name: 运行单元测试
+        working-directory: ios
+        run: swift test --parallel
+
+      - name: 交叉编译到 iOS（真机架构，不签名）
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -scheme PlateCore \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build-ios \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: 检查产物
+        working-directory: ios
+        run: |
+          echo "===== 编译出的归档架构 ====="
+          find .build-ios -name '*.a' -o -name '*.framework' | head -20
+          for f in $(find .build-ios -name 'PlateCore*.a' | head -1); do
+            echo "产物: $f"
+            lipo -info "$f" || true
+          done
