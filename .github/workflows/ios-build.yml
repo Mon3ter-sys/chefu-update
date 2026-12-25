@@ -33,9 +33,17 @@ jobs:
         working-directory: ios
         run: swift build -v
 
+      - name: 列出测试用例
+        working-directory: ios
+        run: |
+          echo "===== swift test list ====="
+          swift test list 2>&1 | head -40 || true
+
       - name: 运行单元测试
         working-directory: ios
-        run: swift test --parallel
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tail -60
 
       - name: 交叉编译到 iOS（真机架构，不签名）
         working-directory: ios
