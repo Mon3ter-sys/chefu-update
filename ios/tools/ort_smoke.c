@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
             out_data[3] == 9.0f);
   printf("[9] 结果校验: %s\n", ok ? "通过（output = input*2+1）" : "不符合预期");
 
-  api->ReleaseTensorTypeAndShapeInfo(shape_info);
+  /* shape_info 是 type_info 的子对象，由 type_info 释放，不能单独 Release */
   api->ReleaseTypeInfo(type_info);
   api->ReleaseValue(output_tensor);
   api->ReleaseValue(input_tensor);
