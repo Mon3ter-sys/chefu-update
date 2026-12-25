@@ -23,9 +23,15 @@ unzip -q "$WORK/macos.zip" -d "$WORK/mac"
 unzip -q "$WORK/ios.zip" -d "$WORK/ios"
 
 MAC_FW="$(find "$WORK/mac" -type d -name 'onnxruntime.framework' | head -1)"
-IOS_FW="$(find "$WORK/ios" -type d -name 'onnxruntime.framework' | head -1)"
+# 注意：必须取 arm64 真机切片，不能取到 ios-arm64_x86_64-simulator
+IOS_FW="$(find "$WORK/ios" -type d -name 'onnxruntime.framework' -path '*/ios-arm64/*' | head -1)"
+if [ -z "$IOS_FW" ]; then
+  IOS_FW="$(find "$WORK/ios" -type d -name 'onnxruntime.framework' | grep -v simulator | head -1)"
+fi
 echo "macOS framework: ${MAC_FW:-未找到}"
 echo "iOS framework  : ${IOS_FW:-未找到}"
+echo "iOS 切片架构:"
+lipo -info "$IOS_FW/onnxruntime" 2>/dev/null || file "$IOS_FW/onnxruntime"
 if [ -z "$MAC_FW" ] || [ -z "$IOS_FW" ]; then
   echo "!! 没找到 framework，压缩包内部结构："
   find "$WORK/mac" "$WORK/ios" -maxdepth 4 | head -60
