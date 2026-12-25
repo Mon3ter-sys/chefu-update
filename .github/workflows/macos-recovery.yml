@@ -1,0 +1,84 @@
+name: 获取 macOS 恢复镜像
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/macos-recovery.yml'
+
+jobs:
+  fetch:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: 环境信息
+        run: |
+          sw_vers
+          df -h /
+          system_profiler SPSoftwareDataType | head -20
+
+      - uses: actions/checkout@v4
+
+      - name: 下载 macrecovery
+        run: |
+          mkdir -p ~/recovery && cd ~/recovery
+          curl -sSL -o macrecovery.py https://raw.githubusercontent.com/acidanthera/OpenCorePkg/master/Utilities/macrecovery/macrecovery.py
+          head -5 macrecovery.py
+
+      - name: 下载恢复镜像
+        run: |
+          cd ~/recovery
+          python3 macrecovery.py -b Mac-7BA5B2D9E42DDD94 -m 00000000000000000 download || true
+          ls -la ~/recovery/com.apple.recovery.boot/ || true
+
+      - name: 检查镜像内是否含 OS.dmg
+        run: |
+          cd ~/recovery
+          IMG=com.apple.recovery.boot/BaseSystem.dmg
+          if [ ! -f "$IMG" ]; then echo "镜像没下下来"; exit 1; fi
+          echo "镜像大小:"; ls -lh "$IMG"
+          echo "=== 挂载检查 ==="
+          hdiutil attach -nobrowse -readonly "$IMG" || true
+          sleep 3
+          for V in /Volumes/*; do
+            echo "--- 卷: $V ---"
+            ls -la "$V/usr/standalone/" 2>/dev/null || true
+          done
+
+      - name: 导出结果清单
+        if: always()
+        run: |
+          cd ~/recovery
+          mkdir -p ~/out
+          {
+            echo "=== recovery boot 目录 ==="
+            ls -lh com.apple.recovery.boot/ 2>/dev/null || true
+            echo ""
+            echo "=== 各卷 usr/standalone 内容 ==="
+            for V in /Volumes/*; do
+              if [ -d "$V/usr/standalone" ]; then
+                echo "卷: $V"
+                ls -la "$V/usr/standalone/" || true
+                echo "--- 递归找 OS.dmg ---"
+                find "$V/usr/standalone" -maxdepth 2 -name 'OS.dmg*' -exec ls -lh {} \; 2>/dev/null || true
+              fi
+            done
+          } > ~/out/inspect.txt
+          cat ~/out/inspect.txt
+
+      - name: 上传检查结果
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-inspect
+          path: ~/out/inspect.txt
+          retention-days: 7
+
+      - name: 上传恢复镜像
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: basesystem-dmg
+          path: ~/recovery/com.apple.recovery.boot/
+          retention-days: 7
+          compression-level: 0
